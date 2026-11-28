@@ -3,14 +3,290 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pocket Quarry</title>
+<title>Crumble Isle</title>
 <style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #11141b; }
-  #game { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: contain; display: block; touch-action: none; }
+  :root {
+    --ink: #e9e4d6;
+    --muted: #a9a293;
+    --amber: #ffca6a;
+    --amber-deep: #c8872c;
+    --cyan: #6ee0e0;
+    --danger: #ff6b5e;
+    --panel: rgba(10, 14, 22, 0.72);
+    --edge: rgba(255, 236, 198, 0.14);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #07090f; }
+  body {
+    font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  #game { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: crosshair; }
+  body:not(.playing) #game { cursor: default; }
+
+  #vignette {
+    position: fixed; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 42%, rgba(0,0,0,0.45) 100%),
+                linear-gradient(to bottom, rgba(4,6,12,0.35), rgba(0,0,0,0) 22%, rgba(0,0,0,0.25));
+  }
+  #hurt {
+    position: fixed; inset: 0; pointer-events: none; opacity: 0;
+    background: radial-gradient(ellipse at center, rgba(255,40,30,0) 35%, rgba(190,20,20,0.6) 100%);
+    transition: opacity 0.45s ease-out;
+  }
+  #hurt.on { opacity: 1; transition: opacity 0.04s; }
+
+  /* ---------- crosshair ---------- */
+  #crosshair { position: fixed; left: 50%; top: 50%; width: 34px; height: 34px; margin: -17px 0 0 -17px; opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  #crosshair.visible { opacity: 1; }
+  #crosshair .dot { position: absolute; left: 15px; top: 15px; width: 4px; height: 4px; border-radius: 50%; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,0.9); }
+  #crosshair .tick { position: absolute; background: rgba(255,255,255,0.75); box-shadow: 0 0 3px rgba(0,0,0,0.8); }
+  #crosshair .tick.up { left: 16px; top: 0; width: 2px; height: 8px; }
+  #crosshair .tick.down { left: 16px; bottom: 0; width: 2px; height: 8px; }
+  #crosshair .tick.left { top: 16px; left: 0; height: 2px; width: 8px; }
+  #crosshair .tick.right { top: 16px; right: 0; height: 2px; width: 8px; }
+  #mine-ring {
+    position: absolute; inset: -6px; border-radius: 50%;
+    -webkit-mask: radial-gradient(circle, transparent 0 17px, #000 17px);
+    mask: radial-gradient(circle, transparent 0 17px, #000 17px);
+  }
+
+  /* ---------- HUD ---------- */
+  #hud { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s; }
+  #hud.visible { opacity: 1; }
+  #hud-top { position: absolute; top: 18px; left: 18px; right: 18px; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; }
+  .hud-block {
+    background: var(--panel); border: 1px solid var(--edge); border-radius: 10px;
+    padding: 9px 13px 10px; min-width: 132px;
+    box-shadow: 0 6px 22px rgba(0,0,0,0.35), inset 0 1px 0 rgba(255,255,255,0.05);
+  }
+  .hud-label { font-size: 10px; letter-spacing: 0.22em; color: var(--muted); text-transform: uppercase; margin-bottom: 5px; }
+  #lives { display: flex; gap: 7px; height: 24px; align-items: center; }
+  .life {
+    width: 15px; height: 15px; transform: rotate(45deg); border-radius: 3px;
+    background: linear-gradient(135deg, #ffe4a8, #e0902f 55%, #8c4a12);
+    box-shadow: 0 0 8px rgba(255,180,80,0.5), inset 0 0 0 1px rgba(255,255,255,0.4);
+    transition: all 0.25s;
+  }
+  .life.dead { background: #2a2d36; box-shadow: inset 0 0 0 1px rgba(255,255,255,0.12); transform: rotate(45deg) scale(0.82); }
+  .clock-block { text-align: center; min-width: 250px; }
+  #clock { font-family: Consolas, "SF Mono", monospace; font-size: 32px; line-height: 1.05; letter-spacing: 0.04em; color: var(--ink); text-shadow: 0 2px 10px rgba(0,0,0,0.6); }
+  #clock.low { color: var(--amber); }
+  #clock.critical { color: var(--danger); animation: pulse 0.9s infinite; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.55; } }
+  .meter { height: 7px; border-radius: 4px; background: rgba(255,255,255,0.09); overflow: hidden; margin: 6px 0 4px; box-shadow: inset 0 1px 2px rgba(0,0,0,0.6); }
+  .meter > div { height: 100%; border-radius: 4px; transition: width 0.25s ease-out; }
+  .meter.isle > div { background: linear-gradient(90deg, #7fe2c0, #66b7d8); box-shadow: 0 0 10px rgba(110,224,224,0.45); }
+  .meter.isle > div.low { background: linear-gradient(90deg, #ffca6a, #e0902f); }
+  .meter.isle > div.critical { background: linear-gradient(90deg, #ff8a5e, #d43a2f); }
+  .meter.gems > div { background: linear-gradient(90deg, #8ef2ea, #4fb6d6); box-shadow: 0 0 10px rgba(110,224,224,0.4); }
+  .meter-note { font-size: 10px; letter-spacing: 0.14em; color: var(--muted); text-transform: uppercase; }
+  .gems-block { text-align: right; }
+  #gems-text { font-family: Consolas, "SF Mono", monospace; font-size: 24px; color: var(--cyan); text-shadow: 0 0 12px rgba(110,224,224,0.35); }
+  #look-hint {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, 88px);
+    font-size: 12px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--muted);
+    background: rgba(8,11,18,0.6); padding: 7px 14px; border-radius: 20px; border: 1px solid var(--edge);
+    opacity: 0; transition: opacity 0.2s; white-space: nowrap;
+  }
+  #look-hint.show { opacity: 1; }
+  #hud-bottom { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #hotbar { display: flex; gap: 7px; padding: 8px; border-radius: 14px; background: rgba(8,11,18,0.62); border: 1px solid var(--edge); backdrop-filter: blur(4px); }
+  .slot {
+    position: relative; width: 64px; height: 64px; border-radius: 9px; pointer-events: auto; cursor: pointer;
+    background: linear-gradient(180deg, rgba(255,255,255,0.05), rgba(0,0,0,0.25));
+    border: 1px solid rgba(255,255,255,0.12); display: grid; place-items: center;
+    transition: transform 0.12s, border-color 0.12s, box-shadow 0.12s;
+  }
+  .slot.selected { border-color: rgba(255,202,106,0.9); box-shadow: 0 0 0 1px rgba(255,202,106,0.35), 0 0 18px rgba(255,180,80,0.28); transform: translateY(-4px); background: linear-gradient(180deg, rgba(255,202,106,0.14), rgba(0,0,0,0.3)); }
+  .slot.empty { opacity: 0.45; }
+  .slot-icon { width: 54px; height: 54px; image-rendering: pixelated; }
+  .slot-count { position: absolute; right: 5px; bottom: 3px; font-family: Consolas, monospace; font-size: 13px; color: #fff; text-shadow: 0 1px 3px #000; }
+  .slot-key { position: absolute; left: 5px; top: 2px; font-size: 10px; color: var(--muted); }
+  #slot-name { font-size: 11px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); text-shadow: 0 1px 6px #000; }
+  #toast {
+    font-size: 13px; letter-spacing: 0.06em; color: var(--ink);
+    background: rgba(8,11,18,0.78); border: 1px solid rgba(255,202,106,0.35); border-radius: 8px;
+    padding: 8px 16px; opacity: 0; transform: translateY(6px); transition: all 0.25s;
+  }
+  #toast.show { opacity: 1; transform: translateY(0); }
+
+  /* ---------- overlay screens ---------- */
+  #overlay {
+    position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(ellipse at 50% 40%, rgba(10,14,24,0.35), rgba(4,6,11,0.82) 80%);
+    backdrop-filter: blur(3px); transition: opacity 0.28s;
+  }
+  #overlay.hidden { opacity: 0; pointer-events: none; }
+  #overlay[data-mode="won"], #overlay[data-mode="lost"] {
+    background: radial-gradient(ellipse at 50% 42%, rgba(10,14,24,0.2), rgba(4,6,11,0.66) 82%);
+  }
+  .panel { display: none; width: min(760px, 94vw); max-height: 92vh; overflow: auto; }
+  .panel.active { display: block; animation: rise 0.35s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+  .card {
+    background: linear-gradient(180deg, rgba(17,22,34,0.9), rgba(9,12,20,0.94));
+    border: 1px solid var(--edge); border-radius: 18px; padding: 30px 34px;
+    box-shadow: 0 30px 80px rgba(0,0,0,0.6), inset 0 1px 0 rgba(255,255,255,0.06);
+  }
+  .eyebrow { font-size: 11px; letter-spacing: 0.34em; text-transform: uppercase; color: var(--amber); margin-bottom: 10px; }
+  h1 {
+    margin: 0; font-size: 64px; line-height: 0.95; letter-spacing: 0.04em; text-transform: uppercase;
+    background: linear-gradient(180deg, #fff6df 10%, #ffc86a 55%, #d4712c 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    filter: drop-shadow(0 6px 20px rgba(255,150,60,0.22));
+    font-weight: 800;
+  }
+  h2 { margin: 0 0 6px; font-size: 40px; line-height: 1; letter-spacing: 0.04em; text-transform: uppercase; font-weight: 800; }
+  .tagline { color: var(--muted); font-size: 15px; margin: 12px 0 20px; max-width: 54ch; line-height: 1.55; }
+  .tagline b { color: var(--ink); font-weight: 600; }
+  .how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 18px; }
+  .how div { background: rgba(255,255,255,0.035); border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 11px 12px; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+  .how b { display: block; color: var(--ink); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; margin-bottom: 4px; }
+  .controls { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 18px; margin: 0 0 22px; padding: 0; list-style: none; font-size: 12.5px; color: var(--muted); }
+  .controls li { display: flex; gap: 8px; align-items: baseline; }
+  kbd {
+    font-family: Consolas, monospace; font-size: 11px; color: var(--ink);
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14); border-bottom-width: 2px;
+    border-radius: 4px; padding: 2px 6px; white-space: nowrap;
+  }
+  .actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  button {
+    font: inherit; font-size: 14px; letter-spacing: 0.16em; text-transform: uppercase; font-weight: 700;
+    color: #2a1a06; background: linear-gradient(180deg, #ffe4a8, #f2b155 60%, #d08a2a);
+    border: 0; border-radius: 9px; padding: 13px 26px; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(220,140,50,0.28), inset 0 1px 0 rgba(255,255,255,0.55);
+    transition: transform 0.1s, box-shadow 0.15s, filter 0.15s;
+  }
+  button:hover { transform: translateY(-1px); filter: brightness(1.06); box-shadow: 0 12px 30px rgba(220,140,50,0.36), inset 0 1px 0 rgba(255,255,255,0.55); }
+  button:active { transform: translateY(1px); }
+  button.ghost { background: rgba(255,255,255,0.06); color: var(--ink); border: 1px solid rgba(255,255,255,0.16); box-shadow: none; }
+  .fine { font-size: 11.5px; color: var(--muted); letter-spacing: 0.04em; }
+  .fine kbd { margin: 0 2px; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px; margin: 18px 0 22px; font-size: 13px; color: var(--muted); }
+  .stats b { color: var(--ink); font-family: Consolas, monospace; font-size: 15px; }
+  .scoreline { display: flex; align-items: baseline; gap: 12px; margin: 14px 0 2px; }
+  .scoreline span { font-size: 12px; letter-spacing: 0.2em; text-transform: uppercase; color: var(--muted); }
+  #won-score { font-family: Consolas, monospace; font-size: 44px; color: var(--cyan); text-shadow: 0 0 22px rgba(110,224,224,0.4); }
+  #lost-reason { font-size: 15px; color: #f0b7a4; margin: 10px 0 4px; }
+  .splash { font-size: 15px; color: var(--muted); margin: 8px 0 0; }
 </style>
 </head>
 <body>
-<canvas id="game" aria-label="Pocket Quarry: dig through the block ground, place blocks and bring up six gems"></canvas>
+<canvas id="game" aria-label="Crumble Isle: a voxel island whose edge keeps falling into the void"></canvas>
+<div id="vignette"></div>
+<div id="hurt"></div>
+
+<div id="crosshair" aria-hidden="true">
+  <div id="mine-ring"></div>
+  <span class="tick up"></span><span class="tick down"></span><span class="tick left"></span><span class="tick right"></span>
+  <div class="dot"></div>
+</div>
+
+<div id="hud">
+  <div id="hud-top">
+    <div class="hud-block">
+      <div class="hud-label">Lives</div>
+      <div id="lives"></div>
+    </div>
+    <div class="hud-block clock-block">
+      <div class="hud-label">Crumble clock</div>
+      <div id="clock">2:30</div>
+      <div class="meter isle"><div id="isle-bar"></div></div>
+      <div class="meter-note">isle <span id="isle-text">100%</span> · <span id="anchor-text">anchors 0</span></div>
+    </div>
+    <div class="hud-block gems-block">
+      <div class="hud-label">Gems</div>
+      <div id="gems-text">0 / 12</div>
+      <div class="meter gems"><div id="gem-bar"></div></div>
+    </div>
+  </div>
+  <div id="look-hint">click to look · WASD move · left mine · right place</div>
+  <div id="hud-bottom">
+    <div id="toast"></div>
+    <div id="hotbar"></div>
+    <div id="slot-name">Dirt</div>
+  </div>
+</div>
+
+<div id="overlay" data-mode="title">
+  <section class="panel active" id="panel-title">
+    <div class="card">
+      <div class="eyebrow">A voxel sandbox on borrowed time</div>
+      <h1>Crumble Isle</h1>
+      <p class="tagline">Your island is floating over the void, and its edge is coming apart. Every second the <b>crumbling front</b> eats another bite of the rim and the blocks above it tumble into nothing. Dig deep for <b>gems</b>, then build and place <b>anchors</b> to hold ground together and push the edge back out.</p>
+      <div class="how">
+        <div><b>1 · Mine</b> Hold left mouse on grass, stone, ore — anything. Mined blocks go into your hotbar; gems go to the goal.</div>
+        <div><b>2 · Build</b> Right mouse places the selected block. Bridge outward over the void, wall off what you want to keep.</div>
+        <div><b>3 · Anchor</b> Anchor blocks are buried deep and shield the ground around them, slowly regrowing the old edge. Twelve gems and a full clock and the isle is held.</div>
+      </div>
+      <ul class="controls">
+        <li><kbd>W A S D</kbd> move</li>
+        <li><kbd>Mouse</kbd> look</li>
+        <li><kbd>Space</kbd> jump</li>
+        <li><kbd>Left hold</kbd> mine</li>
+        <li><kbd>Right click</kbd> place</li>
+        <li><kbd>1–6</kbd> / <kbd>Wheel</kbd> pick block</li>
+        <li><kbd>Shift</kbd> sprint</li>
+        <li><kbd>M</kbd> mute</li>
+        <li><kbd>Esc</kbd> pause</li>
+      </ul>
+      <div class="actions">
+        <button id="btn-start">Start digging</button>
+        <span class="fine">Lives: 3 falls into the void. Goal: 12 gems before the clock runs out.<br><kbd>M</kbd> mutes, <kbd>Esc</kbd> pauses.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-paused">
+    <div class="card">
+      <div class="eyebrow">Held for a moment</div>
+      <h2>Paused</h2>
+      <p class="splash">The crumble front waits for you. It is not patient.</p>
+      <div class="actions" style="margin-top: 22px">
+        <button id="btn-resume">Resume</button>
+        <button class="ghost" id="btn-restart">New isle</button>
+        <button class="ghost" id="btn-mute">Mute</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-won">
+    <div class="card">
+      <div class="eyebrow">The clock ran out · the isle stands</div>
+      <h2 style="background: linear-gradient(180deg,#eaffff,#7fe8e6 60%,#3aa9bc); -webkit-background-clip: text; background-clip: text; color: transparent;">Isle held</h2>
+      <div class="scoreline"><span>Score</span><span id="won-score">0</span><span class="fine" id="won-best"></span></div>
+      <div class="stats" id="won-stats"></div>
+      <div class="actions">
+        <button id="btn-again-win">New isle</button>
+        <span class="fine">Next time try anchoring the rim before it gets thin.</span>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-lost">
+    <div class="card">
+      <div class="eyebrow">The void takes what it is owed</div>
+      <h2 style="background: linear-gradient(180deg,#ffd9cc,#ff8f6f 60%,#a8382f); -webkit-background-clip: text; background-clip: text; color: transparent;">Isle lost</h2>
+      <p id="lost-reason">The edge won.</p>
+      <p class="splash" id="lost-gems">0 / 12 gems</p>
+      <div class="stats" id="lost-stats"></div>
+      <div class="actions">
+        <button id="btn-again-lose">Try again</button>
+        <span class="fine">Tip: anchors push the old edge back out, so place them early.</span>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+  // Keep startup faults visible in headless screenshot runs (window.__shotLog).
+  window.__shotLog = [];
+  window.addEventListener('error', (event) => window.__shotLog.push(String(event.message)));
+  window.addEventListener('unhandledrejection', (event) => window.__shotLog.push(String(event.reason)));
+</script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

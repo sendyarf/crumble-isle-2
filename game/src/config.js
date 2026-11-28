@@ -1,43 +1,40 @@
-// Every tuning number of Pocket Quarry in one place: the world's size, the blocks, the player's
-// body and speed, and how far it reaches. Tiles are the unit of length; seconds the unit of time.
+// Everything the game needs to agree on: world size, the round's rules, and the palette the
+// generated art is built from. Kept in one place so the crumble system, HUD and worldgen cannot
+// drift apart.
 
-/** The fixed simulation step, in seconds. */
+export const WORLD_X = 96;
+export const WORLD_Y = 60;
+export const WORLD_Z = 96;
+export const CHUNK_SIZE = 16;
+
+export const ISLAND_CENTER_X = 48;
+export const ISLAND_CENTER_Z = 48;
+export const ISLAND_RADIUS = 34;
+
+// The round: this many gems survive the timer, this many falls is one life too many.
+export const GEM_GOAL = 12;
+export const START_LIVES = 3;
+export const ROUND_SECONDS = 150;
+export const MINE_REACH = 6.2;
+
+// The crumble front: one tick takes the top block off an edge column, and the ticks come faster
+// as the clock runs down.
+export const CRUMBLE_FIRST_INTERVAL = 0.85;
+export const CRUMBLE_LAST_INTERVAL = 0.11;
+export const ANCHOR_RADIUS = 7;
+
+export const PLAYER_HEIGHT = 1.78;
+export const PLAYER_HALF_WIDTH = 0.31;
+export const PLAYER_EYE = 1.6;
+export const WALK_SPEED = 4.7;
+export const RUN_SPEED = 6.6;
+export const JUMP_SPEED = 8.6;
+export const GRAVITY = 26;
+
+export const VOID_Y = -14;
+
+export const HOTBAR = ['dirt', 'stone', 'sand', 'wood', 'leaves', 'anchor'];
+export const START_INVENTORY = { dirt: 12, stone: 10, sand: 4, wood: 2, leaves: 0, anchor: 2 };
+
 export const STEP = 1 / 60;
-/** The drawing surface, in pixels; the canvas is scaled to the window. */
-export const VIEW = { width: 1280, height: 720 };
-/** One tile on screen, in pixels. */
-export const TILE = 32;
-/** The world, in tiles. */
-export const WORLD = { width: 72, height: 44, surface: 14 };
-/** How many gems a world hides, and how many lava pools lie at its bottom. */
-export const GEMS = 6;
-export const LAVA_POOLS = 4;
-/** Every this many seconds each loose block with air under it falls one tile: the twist. */
-export const FALL_EVERY = 0.12;
-
-export const AIR = 0;
-export const GRASS = 1;
-export const DIRT = 2;
-export const STONE = 3;
-export const SAND = 4;
-export const GEM = 5;
-export const LAVA = 6;
-export const BEDROCK = 7;
-
-/** Each block kind: its name, its flat colour, whether it is solid, and whether it falls when nothing holds it. */
-export const BLOCKS = [
-  { name: 'Air', color: null, solid: false, loose: false },
-  { name: 'Grass', color: '#4f9a3a', solid: true, loose: false },
-  { name: 'Dirt', color: '#8a5a36', solid: true, loose: false },
-  { name: 'Stone', color: '#7b7f87', solid: true, loose: false },
-  { name: 'Sand', color: '#d8c27a', solid: true, loose: true },
-  { name: 'Gem', color: '#43d1e0', solid: true, loose: false },
-  { name: 'Lava', color: '#e2541c', solid: false, loose: false },
-  { name: 'Bedrock', color: '#2c2d33', solid: true, loose: false },
-];
-
-/** The blocks the player can place, in hotbar order (keys 1 to 3); grass digs out as dirt. */
-export const HOTBAR = [DIRT, SAND, STONE];
-
-export const PLAYER = { width: 0.75, height: 1.7, speed: 6, jump: 11.5, gravity: 32, reach: 4.5 };
-export const BEST_KEY = 'pocket-quarry-best';
+export const BEST_KEY = 'crumble-isle-best';
